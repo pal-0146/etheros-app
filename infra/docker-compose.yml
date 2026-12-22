@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: etheros-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-etheros}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etheros}
+      POSTGRES_DB: ${POSTGRES_DB:-etheros}
+    ports:
+      - "5432:5432"
+    volumes:
+      - etheros_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-etheros} -d ${POSTGRES_DB:-etheros}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ipfs:
+    image: ipfs/kubo:v0.32.1
+    container_name: etheros-kubo
+    restart: unless-stopped
+    ports:
+      - "4001:4001"
+      - "4001:4001/udp"
+      - "127.0.0.1:5001:5001"
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - etheros_ipfs:/data/ipfs
+    healthcheck:
+      test: ["CMD", "ipfs", "id"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  etheros_pgdata:
+  etheros_ipfs:

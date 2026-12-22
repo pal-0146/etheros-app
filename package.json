@@ -1,0 +1,28 @@
+{
+  "name": "etheros",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Etheros: decentralized Ethereum + IPFS data-sharing platform (Solidity, FastAPI, Next.js)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pal-0146/etheros-app.git"
+  },
+  "scripts": {
+    "contracts:build": "npm --prefix contracts run build",
+    "contracts:test": "npm --prefix contracts test",
+    "contracts:node": "npm --prefix contracts run node",
+    "contracts:deploy:local": "npm --prefix contracts run deploy:local",
+    "contracts:deploy:sepolia": "npm --prefix contracts run deploy:sepolia",
+    "contracts:export-abi": "npm --prefix contracts run export-abi",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "frontend:lint": "npm --prefix frontend run lint",
+    "frontend:typecheck": "npm --prefix frontend run typecheck",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@etheros/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Etheros smart contracts: EtherosDataVault (Solidity + Hardhat + Ethers v6)",
+  "license": "MIT",
+  "scripts": {
+    "build": "hardhat compile",
+    "node": "hardhat node",
+    "test": "hardhat test",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
+    "export-abi": "hardhat compile && node scripts/export-abi.js",
+    "clean": "hardhat clean"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.1.0",
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

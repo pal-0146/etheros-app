@@ -1,0 +1,343 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { parseEther } from "viem";
+import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import { api, type UploadDto } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import {
+  etherosDataVaultAbi,
+  formatBytes,
+  getVaultAddress,
+  VISIBILITY_TO_ENUM,
+  type VisibilityName,
+} from "@/lib/contract";
+
+export function ShareForm() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const { isConnected } = useAccount();
+  const chainId = useChainId();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
+  const { token, isAuthenticated, signIn } = useAuth();
+
+  const vaultAddress = getVaultAddress(chainId);
+
+  const [file, setFile] = useState<File | null>(null);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<VisibilityName>("public");
+  const [priceEth, setPriceEth] = useState("0.01");
+  const [encrypt, setEncrypt] = useState(false);
+
+  const [uploaded, setUploaded] = useState<UploadDto | null>(null);
+  const [step, setStep] = useState<"idle" | "signing" | "uploading" | "publishing" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSelectFile(next: File | null) {
+    setFile(next);
+    setUploaded(null);
+    setError(null);
+    if (next && !title.trim()) {
+      setTitle(next.name.replace(/\.[^.]+$/, ""));
+    }
+  }
+
+  function handleVisibilityChange(next: VisibilityName) {
+    setVisibility(next);
+    setUploaded(null);
+    setEncrypt(next !== "public");
+  }
+
+  async function handlePublish(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!isConnected) {
+      setError("Connect your Ethereum wallet before publishing.");
+      return;
+    }
+    if (!vaultAddress) {
+      setError(
+        `No EtherosDataVault deployment configured for chain ID ${chainId}. Run 'npm run deploy:local' in contracts/.`
+      );
+      return;
+    }
+    if (!file) {
+      setError("Choose a file to pin to IPFS.");
+      return;
+    }
+    if (!title.trim()) {
+      setError("Enter a title for this data asset.");
+      return;
+    }
+
+    let priceWei = 0n;
+    if (visibility === "paid") {
+      try {
+        priceWei = parseEther(priceEth.trim() || "0");
+      } catch {
+        setError("Enter a valid ETH price (for example 0.02).");
+        return;
+      }
+      if (priceWei <= 0n) {
+        setError("Paid assets require a price greater than 0 ETH.");
+        return;
+      }
+    }
+
+    try {
+      let jwt = token;
+      if (!isAuthenticated || !jwt) {
+        setStep("signing");
+        jwt = await signIn();
+      }
+
+      let ipfsResult = uploaded;
+      if (!ipfsResult) {
+        setStep("uploading");
+        ipfsResult = await api.uploadIpfs(file, encrypt, jwt);
+        setUploaded(ipfsResult);
+      }
+
+      setStep("publishing");
+      const hash = await writeContractAsync({
+        address: vaultAddress,
+        abi: etherosDataVaultAbi,
+        functionName: "publishAsset",
+        args: [
+          {
+            cid: ipfsResult.cid,
+            contentHash: ipfsResult.contentHash,
+            title: title.trim(),
+            description: description.trim(),
+            mimeType: ipfsResult.mimeType,
+            fileSize: BigInt(ipfsResult.fileSize),
+            visibility: VISIBILITY_TO_ENUM[visibility],
+            price: priceWei,
+            encrypted: ipfsResult.encrypted,
+          },
+        ],
+      });
+
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash });
+      }
+      await api.syncAssets().catch(() => {});
+      await queryClient.invalidateQueries({ queryKey: ["assets"] });
+      await queryClient.invalidateQueries({ queryKey: ["stats"] });
+      await queryClient.invalidateQueries({ queryKey: ["vault"] });
+
+      setStep("done");
+      router.push("/vault");
+    } catch (err) {
+      setStep("idle");
+      setError(err instanceof Error ? err.message : "Failed to publish asset");
+    }
+  }
+
+  const busy = step !== "idle" && step !== "done";
+
+  return (
+    <form
+      onSubmit={handlePublish}
+      className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70"
+    >
+      <div>
+        <h1 className="text-xl font-bold tracking-tight">Publish Data Asset</h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Pin your file to IPFS, compute its SHA-256 integrity hash, and anchor access rules on{" "}
+          <code>EtherosDataVault</code>.
+        </p>
+      </div>
+
+      {!vaultAddress && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300">
+          Contract address not detected for chain <code>{chainId}</code>. Run{" "}
+          <code>cd contracts && npm run deploy:local</code> to deploy and auto-sync{" "}
+          <code>deployments.json</code>.
+        </div>
+      )}
+
+      {/* Dropzone */}
+      <div
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const dropped = e.dataTransfer.files?.[0];
+          if (dropped) handleSelectFile(dropped);
+        }}
+        onClick={() => fileInputRef.current?.click()}
+        className="cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center transition hover:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/40 dark:hover:border-indigo-400"
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          onChange={(e) => handleSelectFile(e.target.files?.[0] || null)}
+        />
+        {file ? (
+          <div>
+            <div className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              {file.name}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              {formatBytes(file.size)} • {file.type || "application/octet-stream"}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <div className="text-sm font-medium">Drop a file here, or click to browse</div>
+            <div className="mt-1 text-xs text-slate-500">
+              CSV, JSON, Parquet, PDF, images, archives (up to 100 MB)
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Metadata */}
+      <div className="space-y-4">
+        <label className="block">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Title
+          </span>
+          <input
+            type="text"
+            required
+            maxLength={200}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Global Weather Station Telemetry (2026)"
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-transparent px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700"
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Description
+          </span>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Schema notes, provenance, licensing, or usage details…"
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-transparent px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700"
+          />
+        </label>
+      </div>
+
+      {/* Visibility */}
+      <div>
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Access Mode
+        </span>
+        <div className="mt-2 grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              {
+                id: "public",
+                title: "Public",
+                desc: "Free open download + on-chain SHA-256 verification.",
+              },
+              {
+                id: "paid",
+                title: "Paid",
+                desc: "Multi-buyer ETH access purchase with pull withdrawals.",
+              },
+              {
+                id: "private",
+                title: "Private",
+                desc: "Direct wallet-to-wallet allow-list with instant revocation.",
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleVisibilityChange(opt.id)}
+              className={`rounded-xl border p-3.5 text-left transition ${
+                visibility === opt.id
+                  ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500"
+                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
+              }`}
+            >
+              <div className="text-sm font-semibold">{opt.title}</div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{opt.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {visibility === "paid" && (
+        <label className="block">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Access Price (ETH)
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={priceEth}
+            onChange={(e) => setPriceEth(e.target.value)}
+            className="mt-1.5 w-full rounded-xl border border-slate-200 bg-transparent px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700"
+          />
+        </label>
+      )}
+
+      {/* Encryption Toggle */}
+      <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+        <input
+          type="checkbox"
+          checked={encrypt}
+          onChange={(e) => {
+            setEncrypt(e.target.checked);
+            setUploaded(null);
+          }}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+        />
+        <div className="text-xs">
+          <div className="font-semibold text-slate-900 dark:text-slate-100">
+            Encrypt payload with AES-256-GCM before pinning to IPFS
+          </div>
+          <div className="mt-0.5 text-slate-500 dark:text-slate-400">
+            Recommended for Paid & Private assets so raw IPFS gateways only see ciphertext while
+            authorized wallets receive verified plaintext.
+          </div>
+        </div>
+      </label>
+
+      {/* Pinned preview if step 1 completed */}
+      {uploaded && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 font-mono text-xs text-emerald-800 dark:text-emerald-300">
+          <div>Pinned CID: {uploaded.cid}</div>
+          <div className="mt-1">SHA-256: {uploaded.contentHash}</div>
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={busy || !file}
+        className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+      >
+        {step === "signing"
+          ? "1/3 — Waiting for SIWE wallet signature…"
+          : step === "uploading"
+          ? "2/3 — Hashing & pinning to IPFS…"
+          : step === "publishing"
+          ? "3/3 — Confirming Ethereum transaction…"
+          : "Pin to IPFS & Anchor on Ethereum"}
+      </button>
+    </form>
+  );
+}
