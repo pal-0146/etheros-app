@@ -81,9 +81,7 @@ def create_app(
                     poll_seconds=cfg.indexer_poll_seconds,
                 )
                 should_run = (
-                    (cfg.indexer_enabled and not IS_SERVERLESS)
-                    if start_indexer is None
-                    else start_indexer
+                    (cfg.indexer_enabled and not IS_SERVERLESS) if start_indexer is None else start_indexer
                 )
                 if should_run:
                     indexer.start()
