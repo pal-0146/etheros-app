@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger("etheros.config")
 
@@ -24,7 +25,7 @@ class Settings(BaseSettings):
     # --- App -------------------------------------------------------------
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
-    cors_origins: list[str] = Field(
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
     max_upload_mb: int = 100
@@ -35,7 +36,9 @@ class Settings(BaseSettings):
     # --- Auth (SIWE + JWT) ----------------------------------------------
     jwt_secret: str = DEV_JWT_SECRET
     jwt_expires_minutes: int = 60 * 24
-    siwe_domains: list[str] = Field(default_factory=lambda: ["localhost:3000", "127.0.0.1:3000"])
+    siwe_domains: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["localhost:3000", "127.0.0.1:3000"]
+    )
     siwe_nonce_ttl_seconds: int = 600
 
     # --- Encryption -----------------------------------------------------
@@ -65,8 +68,13 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", "siwe_domains", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:
-        if isinstance(value, str) and not value.strip().startswith("["):
-            return [item.strip() for item in value.split(",") if item.strip()]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                return json.loads(stripped)
+            return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
 
     @field_validator("indexer_start_block", mode="before")

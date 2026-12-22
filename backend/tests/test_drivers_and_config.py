@@ -6,9 +6,16 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.core.config import Settings
+from app.core.config import BACKEND_DIR, Settings
 from app.services.cid import cid_v1_raw
 from app.services.ipfs import IPFSError, IPFSNotFound, KuboIPFSStorage, LocalIPFSStorage, PinataIPFSStorage
+
+
+def test_dotenv_example_loads_cleanly() -> None:
+    cfg = Settings(_env_file=BACKEND_DIR / ".env.example")
+    assert cfg.cors_origins == ["http://localhost:3000", "http://127.0.0.1:3000"]
+    assert cfg.siwe_domains == ["localhost:3000", "127.0.0.1:3000"]
+    assert cfg.indexer_start_block is None
 
 
 def test_database_url_resolution_and_prod_guardrails() -> None:
