@@ -8,6 +8,11 @@ import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi
 import { api, type UploadDto } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
+  useWalletGuideModal,
+  useWalletReadiness,
+  WalletSetupStepper,
+} from "@/components/WalletOnboarding";
+import {
   etherosDataVaultAbi,
   formatBytes,
   getVaultAddress,
@@ -25,6 +30,8 @@ export function ShareForm() {
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const { token, isAuthenticated, signIn } = useAuth();
+  const readiness = useWalletReadiness();
+  const { openGuide } = useWalletGuideModal();
 
   const vaultAddress = getVaultAddress(chainId);
 
@@ -58,13 +65,21 @@ export function ShareForm() {
     e.preventDefault();
     setError(null);
 
-    if (!isConnected) {
-      setError("Connect your Ethereum wallet before publishing.");
+    if (!readiness.hasWalletExtension || !isConnected || !readiness.isSupportedChain) {
+      openGuide();
+      setError(
+        !readiness.hasWalletExtension
+          ? "Step 1 needed: install an Ethereum browser wallet (Rabby, MetaMask, Coinbase, Phantom, or Brave)."
+          : !isConnected
+          ? "Step 2 needed: connect your wallet before publishing."
+          : "Step 3 needed: switch your wallet to Localhost 8545 or Sepolia."
+      );
       return;
     }
     if (!vaultAddress) {
+      openGuide();
       setError(
-        `No EtherosDataVault deployment configured for chain ID ${chainId}. Run 'npm run deploy:local' in contracts/.`
+        `No EtherosDataVault deployment configured for chain ID ${chainId}. Run 'npm run contracts:deploy:local'.`
       );
       return;
     }
@@ -144,10 +159,13 @@ export function ShareForm() {
   const busy = step !== "idle" && step !== "done";
 
   return (
-    <form
-      onSubmit={handlePublish}
-      className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70"
-    >
+    <div className="mx-auto max-w-2xl space-y-6">
+      <WalletSetupStepper requireSiwe={true} compactWhenReady={true} />
+
+      <form
+        onSubmit={handlePublish}
+        className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/70"
+      >
       <div>
         <h1 className="text-xl font-bold tracking-tight">Publish Data Asset</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -331,13 +349,18 @@ export function ShareForm() {
         className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
       >
         {step === "signing"
-          ? "1/3 — Waiting for SIWE wallet signature…"
+          ? "Step 1/3 — Waiting for SIWE wallet signature (0 Gas)…"
           : step === "uploading"
-          ? "2/3 — Hashing & pinning to IPFS…"
+          ? "Step 2/3 — Hashing & pinning to IPFS…"
           : step === "publishing"
-          ? "3/3 — Confirming Ethereum transaction…"
+          ? "Step 3/3 — Confirming Ethereum transaction in wallet…"
+          : !readiness.hasWalletExtension
+          ? "Install Wallet to Publish (Open Guide)"
+          : !isConnected
+          ? "Connect Wallet to Publish"
           : "Pin to IPFS & Anchor on Ethereum"}
       </button>
-    </form>
+      </form>
+    </div>
   );
 }

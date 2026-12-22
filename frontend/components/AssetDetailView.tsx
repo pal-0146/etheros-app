@@ -8,6 +8,7 @@ import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi
 import { api, type VerifyDto } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { etherosDataVaultAbi, formatBytes, formatWei, getVaultAddress, shortAddr } from "@/lib/contract";
+import { useWalletGuideModal, useWalletReadiness } from "@/components/WalletOnboarding";
 
 export function AssetDetailView({ assetId }: { assetId: number }) {
   const queryClient = useQueryClient();
@@ -16,6 +17,8 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const { token, isAuthenticated, signIn } = useAuth();
+  const readiness = useWalletReadiness();
+  const { openGuide } = useWalletGuideModal();
 
   const vaultAddress = getVaultAddress(chainId);
 
@@ -68,6 +71,14 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
 
   async function ensureToken(needAuth: boolean): Promise<string | null> {
     if (!needAuth) return token;
+    if (!readiness.hasWalletExtension || !isConnected) {
+      openGuide();
+      throw new Error(
+        !readiness.hasWalletExtension
+          ? "Install a browser wallet first (Step 1 in the setup guide)."
+          : "Connect your wallet first (Step 2 in the setup guide)."
+      );
+    }
     if (isAuthenticated && token) return token;
     return await signIn();
   }
@@ -491,6 +502,44 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
               </div>
             )}
 
+            {readiness.mounted &&
+              (asset.visibility !== "public" || asset.encrypted) &&
+              (!readiness.hasWalletExtension || !isConnected || !readiness.isSupportedChain) && (
+                <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  <div className="font-semibold">
+                    {!readiness.hasWalletExtension
+                      ? "Step 1: Wallet Extension Required"
+                      : !isConnected
+                      ? "Step 2: Connect Your Wallet"
+                      : "Step 3: Switch Wallet Network"}
+                  </div>
+                  <p className="mt-1 opacity-90">
+                    {!readiness.hasWalletExtension
+                      ? "Install Rabby, MetaMask, Coinbase, Phantom, or Brave to purchase or decrypt protected files."
+                      : !isConnected
+                      ? "Connect your wallet to verify on-chain permissions or purchase access."
+                      : "Switch your wallet to Localhost 8545 or Sepolia to interact with this contract."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      !readiness.hasWalletExtension
+                        ? openGuide()
+                        : !isConnected
+                        ? readiness.openConnect()
+                        : void readiness.addOrSwitchLocalNetwork()
+                    }
+                    className="mt-2 rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-500"
+                  >
+                    {!readiness.hasWalletExtension
+                      ? "Open Wallet Install Guide"
+                      : !isConnected
+                      ? "Connect Wallet"
+                      : "Switch to Localhost 8545"}
+                  </button>
+                </div>
+              )}
+
             <div className="mt-5 space-y-2.5">
               {hasAccess ? (
                 <button
@@ -508,9 +557,20 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
               ) : asset.visibility === "paid" && asset.active ? (
                 <button
                   type="button"
-                  disabled={!isConnected || !vaultAddress || Boolean(txBusy)}
-                  onClick={() =>
-                    vaultAddress &&
+                  disabled={Boolean(txBusy)}
+                  onClick={() => {
+                    if (!readiness.hasWalletExtension) {
+                      openGuide();
+                      return;
+                    }
+                    if (!isConnected) {
+                      readiness.openConnect();
+                      return;
+                    }
+                    if (!readiness.isSupportedChain || !vaultAddress) {
+                      openGuide();
+                      return;
+                    }
                     void runTx("Purchase access", () =>
                       writeContractAsync({
                         address: vaultAddress,
@@ -519,11 +579,17 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
                         args: [BigInt(asset.id)],
                         value: BigInt(asset.priceWei),
                       })
-                    )
-                  }
+                    );
+                  }}
                   className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {txBusy ? `${txBusy}…` : `Buy Access (${formatWei(asset.priceWei)} ETH)`}
+                  {txBusy
+                    ? `${txBusy}…`
+                    : !readiness.hasWalletExtension
+                    ? `Install Wallet to Buy (${formatWei(asset.priceWei)} ETH)`
+                    : !isConnected
+                    ? `Connect Wallet to Buy (${formatWei(asset.priceWei)} ETH)`
+                    : `Buy Access (${formatWei(asset.priceWei)} ETH)`}
                 </button>
               ) : (
                 <div className="rounded-xl border border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800">

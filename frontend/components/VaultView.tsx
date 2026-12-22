@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
 import { AssetCard } from "@/components/AssetCard";
+import { WalletSetupStepper } from "@/components/WalletOnboarding";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { etherosDataVaultAbi, formatWei, getVaultAddress } from "@/lib/contract";
@@ -31,11 +32,15 @@ export function VaultView() {
 
   if (!isConnected || !address) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-800 dark:bg-slate-900/50">
-        <h1 className="text-lg font-bold">Connect your wallet to open your Data Vault</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          View published datasets, purchased access passes, direct wallet shares, and claim ETH proceeds.
-        </p>
+      <div className="mx-auto max-w-2xl space-y-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">Open Your Personal Data Vault</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Follow the steps below to install or connect any Ethereum wallet and view your
+            published datasets, purchased passes, private shares, and claimable ETH proceeds.
+          </p>
+        </div>
+        <WalletSetupStepper requireSiwe={false} compactWhenReady={false} />
       </div>
     );
   }

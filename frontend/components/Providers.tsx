@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WagmiProvider } from "wagmi";
 import { AuthProvider } from "@/lib/auth";
 import { wagmiConfig } from "@/lib/wagmi";
+import { WalletGuideProvider } from "@/components/WalletOnboarding";
 
 type ThemeMode = "light" | "dark";
 
@@ -48,7 +49,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 : lightTheme({ accentColor: "#4f46e5", borderRadius: "medium" })
             }
           >
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <WalletGuideProvider>{children}</WalletGuideProvider>
+            </AuthProvider>
           </RainbowKitProvider>
         </QueryClientProvider>
       </WagmiProvider>
