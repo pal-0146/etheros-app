@@ -65,6 +65,7 @@ interface EthereumWindow {
 
 export interface WalletReadiness {
   mounted: boolean;
+  isLocalHost: boolean;
   hasWalletExtension: boolean;
   detectedWallets: string[];
   isConnected: boolean;
@@ -90,12 +91,15 @@ export function useWalletReadiness(): WalletReadiness {
   const { isAuthenticated, isSigningIn, signIn } = useAuth();
 
   const [mounted, setMounted] = useState(false);
+  const [isLocalHost, setIsLocalHost] = useState(true);
   const [hasInjected, setHasInjected] = useState(false);
   const [detectedWallets, setDetectedWallets] = useState<string[]>([]);
   const [networkError, setNetworkError] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    const host = window.location.hostname;
+    setIsLocalHost(host === "localhost" || host === "127.0.0.1");
     const names = new Set<string>();
     const eth = (window as unknown as EthereumWindow).ethereum;
     if (eth) {
@@ -125,7 +129,9 @@ export function useWalletReadiness(): WalletReadiness {
   }, []);
 
   const hasWalletExtension = hasInjected || isConnected;
-  const isSupportedChain = chainId === hardhat.id || chainId === sepolia.id;
+  const isSupportedChain = isLocalHost
+    ? chainId === hardhat.id || chainId === sepolia.id
+    : chainId === sepolia.id;
   const vaultAddress = getVaultAddress(chainId);
 
   const currentStep: 1 | 2 | 3 | 4 | 5 = useMemo(() => {
@@ -181,6 +187,7 @@ export function useWalletReadiness(): WalletReadiness {
 
   return {
     mounted,
+    isLocalHost,
     hasWalletExtension,
     detectedWallets,
     isConnected,
@@ -433,61 +440,119 @@ export function WalletSetupStepper({
           number={3}
           done={step3Done}
           active={r.currentStep === 3}
-          title="Select Network (Localhost 8545 or Sepolia)"
+          title={
+            r.isLocalHost
+              ? "Select Network (Localhost 8545 or Sepolia)"
+              : "Switch Wallet to Ethereum Sepolia Testnet"
+          }
           summary={
             step3Done
               ? `Connected to ${r.chainId === hardhat.id ? "Hardhat Localhost (31337)" : "Sepolia (11155111)"} • Vault ${shortAddr(r.vaultAddress)}.`
               : !r.isSupportedChain
-              ? `Wallet is on chain ID ${r.chainId}. Switch to Localhost 8545 or Sepolia.`
-              : `No EtherosDataVault deployment found on chain ${r.chainId}.`
+              ? r.isLocalHost
+                ? `Wallet is on chain ID ${r.chainId}. Switch to Localhost 8545 or Sepolia.`
+                : `Wallet is on chain ID ${r.chainId}. Switch to Ethereum Sepolia Testnet (11155111).`
+              : `No EtherosDataVault deployment configured yet for chain ${r.chainId}.`
           }
         >
           <div className="space-y-2.5 text-xs">
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void r.addOrSwitchLocalNetwork()}
-                className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
-              >
-                1-Click Add / Switch to Localhost 8545
-              </button>
-              <button
-                type="button"
-                onClick={() => void r.switchToSepolia()}
-                className="rounded-xl border border-slate-200 px-3.5 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-              >
-                Switch to Sepolia Testnet
-              </button>
+              {r.isLocalHost ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void r.addOrSwitchLocalNetwork()}
+                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+                  >
+                    1-Click Add / Switch to Localhost 8545
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void r.switchToSepolia()}
+                    className="rounded-xl border border-slate-200 px-3.5 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    Switch to Sepolia Testnet
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void r.switchToSepolia()}
+                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+                >
+                  1-Click Switch to Sepolia Testnet
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowLocalTip((v) => !v)}
                 className="rounded-xl px-2.5 py-1.5 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
               >
-                {showLocalTip ? "Hide test ETH tip" : "Need free local test ETH?"}
+                {showLocalTip ? "Hide test ETH tip" : "Need free test ETH?"}
               </button>
             </div>
 
             {!r.vaultAddress && r.isSupportedChain && (
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
-                Deploy the contract to this network by running{" "}
-                <code>npm run contracts:deploy:local</code> in your project root.
+                {r.isLocalHost ? (
+                  <>
+                    Deploy the contract locally by running{" "}
+                    <code>npm run contracts:deploy:local</code> in your project root.
+                  </>
+                ) : (
+                  <>
+                    Contract address not configured yet — deploy to Sepolia and set{" "}
+                    <code>NEXT_PUBLIC_VAULT_ADDRESS</code> on Vercel.
+                  </>
+                )}
               </div>
             )}
 
             {showLocalTip && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
-                <div className="font-semibold">Importing a funded local test account (10,000 ETH):</div>
-                <ol className="mt-1 list-inside list-decimal space-y-1">
-                  <li>
-                    Look at the terminal running <code>npm run contracts:node</code> — Hardhat prints
-                    20 test accounts and private keys.
-                  </li>
-                  <li>
-                    In your wallet extension, choose <strong>Add Account → Import Private Key</strong>{" "}
-                    and paste Account #0 or #1&apos;s key (local dev only — never use test keys on
-                    Mainnet!).
-                  </li>
-                </ol>
+                {r.isLocalHost ? (
+                  <>
+                    <div className="font-semibold">
+                      Importing a funded local test account (10,000 ETH):
+                    </div>
+                    <ol className="mt-1 list-inside list-decimal space-y-1">
+                      <li>
+                        Look at the terminal running <code>npm run contracts:node</code> — Hardhat
+                        prints 20 test accounts and private keys.
+                      </li>
+                      <li>
+                        In your wallet extension, choose{" "}
+                        <strong>Add Account → Import Private Key</strong> and paste Account #1&apos;s
+                        key (local dev only — never use test keys on Mainnet!).
+                      </li>
+                    </ol>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-semibold">Getting free Sepolia Testnet ETH:</div>
+                    <p className="mt-1">
+                      Request free test ETH for your wallet address from the{" "}
+                      <a
+                        href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-indigo-600 underline dark:text-indigo-400"
+                      >
+                        Google Cloud Sepolia Faucet ↗
+                      </a>{" "}
+                      or{" "}
+                      <a
+                        href="https://www.alchemy.com/faucets/ethereum-sepolia"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-indigo-600 underline dark:text-indigo-400"
+                      >
+                        Alchemy Sepolia Faucet ↗
+                      </a>
+                      .
+                    </p>
+                  </>
+                )}
               </div>
             )}
 

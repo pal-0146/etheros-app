@@ -114,6 +114,16 @@ def create_app(
         ],
     )
 
+    @application.get("/", tags=["system"])
+    async def root() -> dict[str, str]:
+        return {
+            "service": "Etheros API",
+            "version": __version__,
+            "status": "ok",
+            "docs": "/docs",
+            "health": "/api/health",
+        }
+
     application.include_router(health.router, prefix="/api")
     application.include_router(auth.router, prefix="/api")
     application.include_router(ipfs.router, prefix="/api")

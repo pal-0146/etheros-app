@@ -36,7 +36,7 @@ async def verify(body: VerifyIn, session: SessionDep, settings: SettingsDep) -> 
         parsed = verify_message(
             body.message,
             body.signature,
-            allowed_domains=settings.siwe_domains,
+            allowed_domains=settings.effective_siwe_domains,
             allowed_chain_ids={settings.chain_id},
             now=now,
         )

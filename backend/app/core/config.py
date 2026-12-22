@@ -8,6 +8,7 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -26,7 +27,11 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     cors_origins: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+        default_factory=lambda: [
+            "https://etheros.spal0146.com",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ]
     )
     max_upload_mb: int = 100
 
@@ -37,7 +42,11 @@ class Settings(BaseSettings):
     jwt_secret: str = DEV_JWT_SECRET
     jwt_expires_minutes: int = 60 * 24
     siwe_domains: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["localhost:3000", "127.0.0.1:3000"]
+        default_factory=lambda: [
+            "etheros.spal0146.com",
+            "localhost:3000",
+            "127.0.0.1:3000",
+        ]
     )
     siwe_nonce_ttl_seconds: int = 600
 
@@ -72,9 +81,10 @@ class Settings(BaseSettings):
             stripped = value.strip()
             if not stripped:
                 return []
-            if stripped.startswith("["):
-                return json.loads(stripped)
-            return [item.strip() for item in stripped.split(",") if item.strip()]
+            items = json.loads(stripped) if stripped.startswith("[") else stripped.split(",")
+            return [str(item).strip().rstrip("/") for item in items if str(item).strip()]
+        if isinstance(value, list):
+            return [str(item).strip().rstrip("/") for item in value if str(item).strip()]
         return value
 
     @field_validator("indexer_start_block", mode="before")
@@ -102,15 +112,31 @@ class Settings(BaseSettings):
         return url
 
     @property
+    def effective_siwe_domains(self) -> list[str]:
+        """Allowed SIWE domains, automatically including hostnames from CORS_ORIGINS."""
+        domains = list(self.siwe_domains)
+        for origin in self.cors_origins:
+            host = urlparse(origin).netloc if "://" in origin else origin
+            if host and host not in domains:
+                domains.append(host)
+        return domains
+
+    @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
 
     def master_key_bytes(self) -> bytes | None:
-        if not self.master_encryption_key:
+        raw = self.master_encryption_key.strip()
+        if not raw:
             return None
-        key = base64.b64decode(self.master_encryption_key)
+        if len(raw) == 64:
+            try:
+                return bytes.fromhex(raw)
+            except ValueError:
+                pass
+        key = base64.b64decode(raw)
         if len(key) != 32:
-            raise ValueError("MASTER_ENCRYPTION_KEY must be base64 of exactly 32 bytes")
+            raise ValueError("MASTER_ENCRYPTION_KEY must be 32-byte base64 or 64-char hex")
         return key
 
     def validate_for_runtime(self) -> None:

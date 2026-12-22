@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AssetCard } from "@/components/AssetCard";
-import { api } from "@/lib/api";
+import { API_BASE, api } from "@/lib/api";
 import { formatWei, shortAddr, type VisibilityName } from "@/lib/contract";
 
 const FILTERS: { label: string; value: VisibilityName | "" }[] = [
@@ -134,8 +134,10 @@ export function ExplorerView() {
       <section>
         {assets.isError && (
           <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 text-sm text-rose-700 dark:text-rose-300">
-            Could not reach the Etheros FastAPI backend. Start it on <code>http://localhost:8000</code> to
-            browse indexed assets.
+            Could not reach the Etheros API at <code>{API_BASE}</code>.{" "}
+            {API_BASE.includes("localhost") || API_BASE.includes("127.0.0.1")
+              ? "Make sure the FastAPI backend is running locally on port 8000."
+              : "Verify that the backend service is online and CORS_ORIGINS allows this domain."}
           </div>
         )}
 

@@ -13,9 +13,19 @@ from app.services.ipfs import IPFSError, IPFSNotFound, KuboIPFSStorage, LocalIPF
 
 def test_dotenv_example_loads_cleanly() -> None:
     cfg = Settings(_env_file=BACKEND_DIR / ".env.example")
-    assert cfg.cors_origins == ["http://localhost:3000", "http://127.0.0.1:3000"]
-    assert cfg.siwe_domains == ["localhost:3000", "127.0.0.1:3000"]
+    assert "https://etheros.spal0146.com" in cfg.cors_origins
+    assert "http://localhost:3000" in cfg.cors_origins
+    assert "etheros.spal0146.com" in cfg.effective_siwe_domains
     assert cfg.indexer_start_block is None
+
+    # Trailing slash on CORS_ORIGINS is stripped and auto-added to effective_siwe_domains
+    prod_cors = Settings(cors_origins="https://etheros.spal0146.com/", siwe_domains="")  # type: ignore[arg-type]
+    assert prod_cors.cors_origins == ["https://etheros.spal0146.com"]
+    assert "etheros.spal0146.com" in prod_cors.effective_siwe_domains
+
+    # 64-char hex MASTER_ENCRYPTION_KEY is also accepted
+    hex_key = "ab" * 32
+    assert len(Settings(master_encryption_key=hex_key).master_key_bytes() or b"") == 32
 
 
 def test_database_url_resolution_and_prod_guardrails() -> None:

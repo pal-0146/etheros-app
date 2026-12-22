@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: etheros-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: APP_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://etheros.spal0146.com
+      - key: SIWE_DOMAINS
+        value: etheros.spal0146.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: MASTER_ENCRYPTION_KEY
+        sync: false
+      - key: IPFS_PROVIDER
+        value: pinata
+      - key: PINATA_JWT
+        sync: false
+      - key: PINATA_GATEWAY_URL
+        value: https://gateway.pinata.cloud
+      - key: CHAIN_ID
+        value: "11155111"
+      - key: RPC_URL
+        value: https://ethereum-sepolia-rpc.publicnode.com
+      - key: VAULT_ADDRESS
+        sync: false

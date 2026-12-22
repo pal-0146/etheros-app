@@ -518,7 +518,9 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
                       ? "Install Rabby, MetaMask, Coinbase, Phantom, or Brave to purchase or decrypt protected files."
                       : !isConnected
                       ? "Connect your wallet to verify on-chain permissions or purchase access."
-                      : "Switch your wallet to Localhost 8545 or Sepolia to interact with this contract."}
+                      : readiness.isLocalHost
+                      ? "Switch your wallet to Localhost 8545 or Sepolia to interact with this contract."
+                      : "Switch your wallet to Ethereum Sepolia Testnet to interact with this contract."}
                   </p>
                   <button
                     type="button"
@@ -527,7 +529,9 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
                         ? openGuide()
                         : !isConnected
                         ? readiness.openConnect()
-                        : void readiness.addOrSwitchLocalNetwork()
+                        : readiness.isLocalHost
+                        ? void readiness.addOrSwitchLocalNetwork()
+                        : void readiness.switchToSepolia()
                     }
                     className="mt-2 rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-500"
                   >
@@ -535,7 +539,9 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
                       ? "Open Wallet Install Guide"
                       : !isConnected
                       ? "Connect Wallet"
-                      : "Switch to Localhost 8545"}
+                      : readiness.isLocalHost
+                      ? "Switch to Localhost 8545"
+                      : "Switch to Sepolia Testnet"}
                   </button>
                 </div>
               )}
