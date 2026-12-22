@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger("etheros.config")
@@ -40,7 +40,10 @@ class Settings(BaseSettings):
     max_upload_mb: int = 100
 
     # --- Database (PostgreSQL first, SQLite dev fallback) ----------------
-    database_url: str = ""
+    database_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("DATABASE_URL", "POSTGRES_URL"),
+    )
 
     # --- Auth (SIWE + JWT) ----------------------------------------------
     jwt_secret: str = DEV_JWT_SECRET
@@ -71,9 +74,7 @@ class Settings(BaseSettings):
     # --- Ethereum ----------------------------------------------------------
     rpc_url: str = Field(
         default_factory=lambda: (
-            "https://ethereum-sepolia-rpc.publicnode.com"
-            if IS_SERVERLESS
-            else "http://127.0.0.1:8545"
+            "https://ethereum-sepolia-rpc.publicnode.com" if IS_SERVERLESS else "http://127.0.0.1:8545"
         )
     )
     chain_id: int = Field(default_factory=lambda: 11155111 if IS_SERVERLESS else 31337)

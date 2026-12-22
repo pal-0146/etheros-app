@@ -103,6 +103,7 @@ async def _resolve_access(
 async def list_assets(
     session: SessionDep,
     ipfs: IPFSDep,
+    indexer: IndexerDep,
     q: str | None = Query(default=None, max_length=120, description="Search title, description, CID or MIME"),
     visibility: Visibility | None = Query(default=None),
     owner: str | None = Query(default=None),
@@ -111,6 +112,8 @@ async def list_assets(
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> AssetPage:
+    if indexer is not None:
+        await indexer.sync_if_stale()
     stmt = select(Asset)
     count_stmt = select(func.count(Asset.id))
 

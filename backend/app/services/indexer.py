@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -35,6 +36,7 @@ class Indexer:
         self.state_key = f"vault:{chain.info.chain_id}:{chain.info.address.lower()}"
         self.last_block: int | None = None
         self.last_error: str | None = None
+        self._last_sync_ts: float = 0.0
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._stop = asyncio.Event()
@@ -72,9 +74,22 @@ class Indexer:
                 cursor = end
             self.last_block = cursor
             self.last_error = None
+            self._last_sync_ts = time.monotonic()
             if applied:
                 logger.info("Indexed %d event(s) up to block %d", applied, cursor)
             return applied
+
+    async def sync_if_stale(self, min_interval_seconds: float = 8.0) -> None:
+        """On-demand throttled sync for serverless environments without background loops."""
+        if self._task is not None or self._lock.locked():
+            return
+        if (time.monotonic() - self._last_sync_ts) < min_interval_seconds:
+            return
+        try:
+            await self.sync_once()
+        except Exception as exc:
+            self.last_error = str(exc)
+            logger.warning("On-demand sync failed: %s", exc)
 
     async def _run(self) -> None:
         logger.info("Indexer started for %s from block %s", self.chain.info.address, self.start_block)

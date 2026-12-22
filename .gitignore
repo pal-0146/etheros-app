@@ -32,7 +32,8 @@ contracts/coverage/
 contracts/coverage.json
 contracts/deployments/
 
-# Next.js
+# Next.js & Vercel
+.vercel/
 frontend/.next/
 frontend/out/
 frontend/build/

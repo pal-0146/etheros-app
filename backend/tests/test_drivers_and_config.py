@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.core.config import BACKEND_DIR, Settings
+from app.db.session import prepare_database_url
 from app.services.cid import cid_v1_raw
 from app.services.ipfs import IPFSError, IPFSNotFound, KuboIPFSStorage, LocalIPFSStorage, PinataIPFSStorage
 
@@ -44,6 +45,15 @@ def test_database_url_resolution_and_prod_guardrails() -> None:
     bad_prod = Settings(app_env="production")
     with pytest.raises(RuntimeError, match="Invalid production configuration"):
         bad_prod.validate_for_runtime()
+
+    # Neon & Supabase pooler query params are sanitized for asyncpg
+    neon_cfg = Settings(
+        database_url="postgresql://u:p@ep-cool-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    )
+    clean_url, connect_args = prepare_database_url(neon_cfg.resolved_database_url)
+    assert "sslmode" not in clean_url and "channel_binding" not in clean_url
+    assert connect_args["ssl"] == "require"
+    assert connect_args["statement_cache_size"] == 0
 
 
 async def test_local_ipfs_detects_tampering(tmp_path: Path) -> None:
