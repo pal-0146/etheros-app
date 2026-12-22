@@ -69,8 +69,14 @@ class Settings(BaseSettings):
     public_gateway_url: str = "https://ipfs.io"
 
     # --- Ethereum ----------------------------------------------------------
-    rpc_url: str = "http://127.0.0.1:8545"
-    chain_id: int = 31337
+    rpc_url: str = Field(
+        default_factory=lambda: (
+            "https://ethereum-sepolia-rpc.publicnode.com"
+            if IS_SERVERLESS
+            else "http://127.0.0.1:8545"
+        )
+    )
+    chain_id: int = Field(default_factory=lambda: 11155111 if IS_SERVERLESS else 31337)
     vault_address: str = ""
     indexer_enabled: bool = Field(default_factory=lambda: not IS_SERVERLESS)
     indexer_poll_seconds: float = 4.0
