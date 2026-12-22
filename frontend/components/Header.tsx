@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
+import { EtherosLogo } from "@/components/EtherosLogo";
 import { useThemeMode } from "@/components/Providers";
 import {
   NoWalletBanner,
@@ -45,9 +46,7 @@ export function Header() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-6">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 font-bold text-white shadow-sm">
-                E
-              </div>
+              <EtherosLogo className="h-9 w-9 shadow-sm" />
               <div>
                 <span className="text-lg font-semibold tracking-tight">Etheros</span>
                 <span className="ml-2 rounded-md bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
