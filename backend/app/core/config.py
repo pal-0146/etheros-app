@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,7 +18,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 logger = logging.getLogger("etheros.config")
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-SQLITE_FALLBACK_URL = f"sqlite+aiosqlite:///{(BACKEND_DIR / 'etheros.db').as_posix()}"
+IS_SERVERLESS = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+RUNTIME_DIR = (Path(tempfile.gettempdir()) / "etheros") if IS_SERVERLESS else BACKEND_DIR
+SQLITE_FALLBACK_URL = f"sqlite+aiosqlite:///{(RUNTIME_DIR / 'etheros.db').as_posix()}"
 DEV_JWT_SECRET = "dev-insecure-jwt-secret-change-me-0123456789"  # noqa: S105 - dev-only default
 
 
@@ -56,7 +60,7 @@ class Settings(BaseSettings):
 
     # --- IPFS -------------------------------------------------------------
     ipfs_provider: Literal["local", "kubo", "pinata"] = "local"
-    local_ipfs_dir: str = str(BACKEND_DIR / ".ipfs-local")
+    local_ipfs_dir: str = Field(default_factory=lambda: str(RUNTIME_DIR / ".ipfs-local"))
     kubo_api_url: str = "http://127.0.0.1:5001"
     pinata_jwt: str = ""
     pinata_api_url: str = "https://api.pinata.cloud"
@@ -68,7 +72,7 @@ class Settings(BaseSettings):
     rpc_url: str = "http://127.0.0.1:8545"
     chain_id: int = 31337
     vault_address: str = ""
-    indexer_enabled: bool = True
+    indexer_enabled: bool = Field(default_factory=lambda: not IS_SERVERLESS)
     indexer_poll_seconds: float = 4.0
     indexer_batch_blocks: int = 2_000
     indexer_confirmations: int = 0

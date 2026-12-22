@@ -1,6 +1,18 @@
 import type { VisibilityName } from "@/lib/contract";
 
-export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+export function getApiBase(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "etheros.spal0146.com" || host.endsWith(".spal0146.com")) {
+      return "https://etheros-api.spal0146.com";
+    }
+  }
+  return "http://localhost:8000";
+}
+
+export const API_BASE = getApiBase();
 
 export type AccessKind = "owner" | "purchased" | "granted" | "public" | "none";
 
@@ -128,7 +140,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${getApiBase()}${path}`, { ...init, headers });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
@@ -199,7 +211,7 @@ export const api = {
   async downloadAsset(id: number, fallbackFilename: string, token?: string | null): Promise<{ filename: string; verified: boolean }> {
     const headers = new Headers();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const res = await fetch(`${API_BASE}/api/assets/${id}/download`, { headers });
+    const res = await fetch(`${getApiBase()}/api/assets/${id}/download`, { headers });
     if (!res.ok) {
       let detail = `Download failed (HTTP ${res.status})`;
       try {
