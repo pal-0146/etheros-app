@@ -154,6 +154,8 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string |
   return (await res.json()) as T;
 }
 
+const CHUNK_BYTES = 2_500_000; // 2.5 MB slices stay safely under Vercel's 4.5 MB body cap
+
 export const api = {
   health: () => request<HealthDto>("/api/health"),
   stats: () => request<StatsDto>("/api/stats"),
@@ -165,11 +167,49 @@ export const api = {
     }),
   me: (token: string) => request<{ address: string }>("/api/auth/me", {}, token),
 
-  uploadIpfs: (file: File, encrypt: boolean, token: string) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("encrypt", encrypt ? "true" : "false");
-    return request<UploadDto>("/api/ipfs/upload", { method: "POST", body: form }, token);
+  uploadIpfs: async (
+    file: File,
+    encrypt: boolean,
+    token: string,
+    onProgress?: (label: string) => void
+  ): Promise<UploadDto> => {
+    if (file.size <= CHUNK_BYTES) {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("encrypt", encrypt ? "true" : "false");
+      return request<UploadDto>("/api/ipfs/upload", { method: "POST", body: form }, token);
+    }
+
+    const totalChunks = Math.ceil(file.size / CHUNK_BYTES);
+    const uploadId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    let finalResult: UploadDto | null = null;
+    for (let idx = 0; idx < totalChunks; idx++) {
+      onProgress?.(`Uploading chunk ${idx + 1} of ${totalChunks}…`);
+      const slice = file.slice(idx * CHUNK_BYTES, Math.min((idx + 1) * CHUNK_BYTES, file.size));
+      const form = new FormData();
+      form.append("upload_id", uploadId);
+      form.append("chunk_index", String(idx));
+      form.append("total_chunks", String(totalChunks));
+      form.append("filename", file.name);
+      form.append("mime_type", file.type || "application/octet-stream");
+      form.append("encrypt", encrypt ? "true" : "false");
+      form.append("chunk", slice, `${file.name}.part${idx}`);
+
+      const res = await request<UploadDto | { status: string }>(
+        "/api/ipfs/upload/chunk",
+        { method: "POST", body: form },
+        token
+      );
+      if (idx === totalChunks - 1) {
+        finalResult = res as UploadDto;
+      }
+    }
+    if (!finalResult) throw new Error("Chunked upload did not return IPFS metadata");
+    return finalResult;
   },
 
   listAssets: (params: {
@@ -208,25 +248,65 @@ export const api = {
   verifyIntegrity: (id: number, token?: string | null) =>
     request<VerifyDto>(`/api/assets/${id}/verify`, {}, token),
 
-  async downloadAsset(id: number, fallbackFilename: string, token?: string | null): Promise<{ filename: string; verified: boolean }> {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    const res = await fetch(`${getApiBase()}/api/assets/${id}/download`, { headers });
-    if (!res.ok) {
-      let detail = `Download failed (HTTP ${res.status})`;
-      try {
-        const err = await res.json();
-        if (typeof err.detail === "string") detail = err.detail;
-      } catch {
-        // ignore
+  async downloadAsset(
+    id: number,
+    fallbackFilename: string,
+    token?: string | null,
+    expectedSize?: number
+  ): Promise<{ filename: string; verified: boolean }> {
+    const baseHeaders: Record<string, string> = {};
+    if (token) baseHeaders["Authorization"] = `Bearer ${token}`;
+
+    let blob: Blob;
+    let disp = "";
+    let verified = false;
+
+    if (expectedSize && expectedSize > CHUNK_BYTES) {
+      const parts: BlobPart[] = [];
+      let mime = "application/octet-stream";
+      for (let start = 0; start < expectedSize; start += CHUNK_BYTES) {
+        const end = Math.min(start + CHUNK_BYTES - 1, expectedSize - 1);
+        const res = await fetch(`${getApiBase()}/api/assets/${id}/download`, {
+          headers: { ...baseHeaders, Range: `bytes=${start}-${end}` },
+        });
+        if (!res.ok) {
+          let detail = `Download failed (HTTP ${res.status})`;
+          try {
+            const err = await res.json();
+            if (typeof err.detail === "string") detail = err.detail;
+          } catch {
+            // ignore
+          }
+          throw new ApiError(res.status, detail);
+        }
+        disp = res.headers.get("Content-Disposition") || disp;
+        verified = res.headers.get("X-Etheros-Verified") === "true" || verified;
+        mime = res.headers.get("Content-Type") || mime;
+        parts.push(await res.arrayBuffer());
+        if (res.status === 200) break;
       }
-      throw new ApiError(res.status, detail);
+      blob = new Blob(parts, { type: mime });
+    } else {
+      const res = await fetch(`${getApiBase()}/api/assets/${id}/download`, {
+        headers: baseHeaders,
+      });
+      if (!res.ok) {
+        let detail = `Download failed (HTTP ${res.status})`;
+        try {
+          const err = await res.json();
+          if (typeof err.detail === "string") detail = err.detail;
+        } catch {
+          // ignore
+        }
+        throw new ApiError(res.status, detail);
+      }
+      blob = await res.blob();
+      disp = res.headers.get("Content-Disposition") || "";
+      verified = res.headers.get("X-Etheros-Verified") === "true";
     }
-    const blob = await res.blob();
-    const disp = res.headers.get("Content-Disposition") || "";
+
     const match = disp.match(/filename\*=UTF-8''([^;]+)/i);
     const filename = match ? decodeURIComponent(match[1]) : fallbackFilename;
-    const verified = res.headers.get("X-Etheros-Verified") === "true";
 
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

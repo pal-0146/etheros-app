@@ -12,8 +12,9 @@ import { etherosDataVaultAbi, formatWei, getVaultAddress } from "@/lib/contract"
 
 export function VaultView() {
   const queryClient = useQueryClient();
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const fallbackChainId = useChainId();
+  const chainId = isConnected && walletChainId ? walletChainId : fallbackChainId;
   const publicClient = usePublicClient();
   const { writeContractAsync } = useWriteContract();
   const { token } = useAuth();

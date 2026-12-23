@@ -3,7 +3,7 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from eth_utils import is_address, to_checksum_address
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
 
 from app.api.deps import (
@@ -298,8 +298,9 @@ async def download_asset(
     chain: OptionalChainDep,
     master_key: MasterKeyDep,
     caller: OptionalAddress,
+    range_header: str | None = Header(default=None, alias="Range"),
 ) -> Response:
-    """Access-gated, integrity-verified download (auto-decrypting encrypted assets)."""
+    """Access-gated, integrity-verified download (supports HTTP Range slices for serverless)."""
     asset = await _load_or_sync_asset(asset_id, session, chain)
     allowed, _ = await _resolve_access(asset, caller, session, chain)
     if not allowed:
@@ -320,14 +321,35 @@ async def download_asset(
             f"Integrity check failed: expected {expected}, got {actual}",
         )
 
+    total = len(plaintext)
     filename = asset.filename or f"etheros-asset-{asset.id}"
     encoded_name = quote(filename)
     headers = {
+        "Accept-Ranges": "bytes",
         "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}",
         "X-Etheros-CID": asset.cid,
         "X-Etheros-Content-Hash": actual,
         "X-Etheros-Verified": "true",
     }
+
+    if range_header and range_header.startswith("bytes=") and total > 0:
+        spec = range_header.removeprefix("bytes=").split(",", 1)[0].strip()
+        start_s, _, end_s = spec.partition("-")
+        try:
+            start = int(start_s) if start_s else 0
+            end = min(int(end_s), total - 1) if end_s else total - 1
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE, "Invalid Range") from exc
+        if start < 0 or start >= total or end < start:
+            raise HTTPException(status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE, "Range out of bounds")
+        headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+        return Response(
+            content=plaintext[start : end + 1],
+            status_code=status.HTTP_206_PARTIAL_CONTENT,
+            media_type=asset.mime_type or "application/octet-stream",
+            headers=headers,
+        )
+
     return Response(
         content=plaintext, media_type=asset.mime_type or "application/octet-stream", headers=headers
     )

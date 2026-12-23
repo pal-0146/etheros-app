@@ -137,7 +137,9 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=[
+            "Accept-Ranges",
             "Content-Disposition",
+            "Content-Range",
             "X-Etheros-CID",
             "X-Etheros-Content-Hash",
             "X-Etheros-Verified",

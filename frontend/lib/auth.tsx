@@ -26,8 +26,9 @@ const STORAGE_KEY = "etheros.siwe.v1";
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const fallbackChainId = useChainId();
+  const chainId = isConnected && walletChainId ? walletChainId : fallbackChainId;
   const { signMessageAsync } = useSignMessage();
 
   const [session, setSession] = useState<StoredSession | null>(null);

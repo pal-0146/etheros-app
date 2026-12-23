@@ -84,8 +84,9 @@ export interface WalletReadiness {
 }
 
 export function useWalletReadiness(): WalletReadiness {
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const fallbackChainId = useChainId();
+  const chainId = isConnected && walletChainId ? walletChainId : fallbackChainId;
   const { switchChainAsync } = useSwitchChain();
   const { openConnectModal } = useConnectModal();
   const { isAuthenticated, isSigningIn, signIn } = useAuth();

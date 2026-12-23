@@ -25,9 +25,10 @@ export function ShareForm() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { isConnected } = useAccount();
-  const chainId = useChainId();
-  const publicClient = usePublicClient();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const fallbackChainId = useChainId();
+  const chainId = isConnected && walletChainId ? walletChainId : fallbackChainId;
+  const publicClient = usePublicClient({ chainId });
   const { writeContractAsync } = useWriteContract();
   const { token, isAuthenticated, signIn } = useAuth();
   const readiness = useWalletReadiness();
@@ -43,6 +44,7 @@ export function ShareForm() {
   const [encrypt, setEncrypt] = useState(false);
 
   const [uploaded, setUploaded] = useState<UploadDto | null>(null);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [step, setStep] = useState<"idle" | "signing" | "uploading" | "publishing" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -116,8 +118,24 @@ export function ShareForm() {
       let ipfsResult = uploaded;
       if (!ipfsResult) {
         setStep("uploading");
-        ipfsResult = await api.uploadIpfs(file, encrypt, jwt);
+        setUploadNote(null);
+        ipfsResult = await api.uploadIpfs(file, encrypt, jwt, (note) => setUploadNote(note));
         setUploaded(ipfsResult);
+        setUploadNote(null);
+      }
+
+      if (publicClient && address) {
+        const balance = await publicClient.getBalance({ address }).catch(() => null);
+        if (balance !== null && balance === 0n) {
+          setStep("idle");
+          setError(
+            `Your file is pinned on IPFS (${ipfsResult.cid}), but wallet ${address.slice(
+              0,
+              6
+            )}…${address.slice(-4)} has 0 ETH on chain ${chainId} for gas. Fund this wallet from a Sepolia faucet (or switch to your funded Sepolia wallet) and click Publish again.`
+          );
+          return;
+        }
       }
 
       setStep("publishing");
@@ -351,7 +369,7 @@ export function ShareForm() {
         {step === "signing"
           ? "Step 1/3 — Waiting for SIWE wallet signature (0 Gas)…"
           : step === "uploading"
-          ? "Step 2/3 — Hashing & pinning to IPFS…"
+          ? `Step 2/3 — ${uploadNote || "Hashing & pinning to IPFS…"}`
           : step === "publishing"
           ? "Step 3/3 — Confirming Ethereum transaction in wallet…"
           : !readiness.hasWalletExtension

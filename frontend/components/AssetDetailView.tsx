@@ -12,9 +12,10 @@ import { useWalletGuideModal, useWalletReadiness } from "@/components/WalletOnbo
 
 export function AssetDetailView({ assetId }: { assetId: number }) {
   const queryClient = useQueryClient();
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
-  const publicClient = usePublicClient();
+  const { address, isConnected, chainId: walletChainId } = useAccount();
+  const fallbackChainId = useChainId();
+  const chainId = isConnected && walletChainId ? walletChainId : fallbackChainId;
+  const publicClient = usePublicClient({ chainId });
   const { writeContractAsync } = useWriteContract();
   const { token, isAuthenticated, signIn } = useAuth();
   const readiness = useWalletReadiness();
@@ -109,7 +110,8 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
       const result = await api.downloadAsset(
         asset.id,
         asset.filename || `etheros-asset-${asset.id}`,
-        jwt
+        jwt,
+        asset.fileSize
       );
       setFeedback({
         kind: "ok",
