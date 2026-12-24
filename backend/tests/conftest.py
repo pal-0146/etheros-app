@@ -52,6 +52,7 @@ class FakeChainClient:
         mime_type: str = "text/plain",
         file_size: int = 10,
         visibility: str = "public",
+        delivery_mode: str = "downloadable",
         price_wei: int = 0,
         encrypted: bool = False,
     ) -> ChainAsset:
@@ -68,6 +69,7 @@ class FakeChainClient:
             mime_type=mime_type,
             file_size=file_size,
             visibility=visibility,
+            delivery_mode=delivery_mode,
             price_wei=price_wei,
             encrypted=encrypted,
             active=True,

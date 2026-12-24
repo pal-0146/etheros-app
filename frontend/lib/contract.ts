@@ -5,11 +5,18 @@ import { etherosDataVaultAbi } from "@/lib/generated/etherosDataVaultAbi";
 export { etherosDataVaultAbi };
 
 export type VisibilityName = "public" | "paid" | "private";
+export type DeliveryModeName = "downloadable" | "compute_only" | "both";
 
 export const VISIBILITY_TO_ENUM: Record<VisibilityName, number> = {
   public: 0,
   paid: 1,
   private: 2,
+};
+
+export const DELIVERY_MODE_TO_ENUM: Record<DeliveryModeName, number> = {
+  downloadable: 0,
+  compute_only: 1,
+  both: 2,
 };
 
 type DeploymentEntry = {

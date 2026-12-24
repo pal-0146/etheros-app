@@ -36,6 +36,7 @@ def asset_to_out(asset: Asset, ipfs: IPFSStorage) -> AssetOut:
         mime_type=asset.mime_type,
         file_size=asset.file_size,
         visibility=asset.visibility,  # type: ignore[arg-type]
+        delivery_mode=asset.delivery_mode,  # type: ignore[arg-type]
         price_wei=asset.price_wei,
         encrypted=asset.encrypted,
         active=asset.active,
@@ -302,7 +303,7 @@ async def download_asset(
 ) -> Response:
     """Access-gated, integrity-verified download (supports HTTP Range slices for serverless)."""
     asset = await _load_or_sync_asset(asset_id, session, chain)
-    allowed, _ = await _resolve_access(asset, caller, session, chain)
+    allowed, kind = await _resolve_access(asset, caller, session, chain)
     if not allowed:
         if caller is None:
             raise HTTPException(
@@ -311,6 +312,12 @@ async def download_asset(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Wallet does not have access to this asset")
+    if asset.delivery_mode == "compute_only" and kind != "owner":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "This dataset is Compute-Only. Raw download is disabled — upload a script in "
+            "My Vault -> Compute Studio to run distributed compute on it.",
+        )
 
     plaintext = await _fetch_and_decrypt(asset, session, ipfs, master_key)
     actual = sha256_hex(plaintext)

@@ -13,10 +13,12 @@ import {
   WalletSetupStepper,
 } from "@/components/WalletOnboarding";
 import {
+  DELIVERY_MODE_TO_ENUM,
   etherosDataVaultAbi,
   formatBytes,
   getVaultAddress,
   VISIBILITY_TO_ENUM,
+  type DeliveryModeName,
   type VisibilityName,
 } from "@/lib/contract";
 
@@ -40,6 +42,7 @@ export function ShareForm() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<VisibilityName>("public");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryModeName>("downloadable");
   const [priceEth, setPriceEth] = useState("0.01");
   const [encrypt, setEncrypt] = useState(false);
 
@@ -152,6 +155,7 @@ export function ShareForm() {
             mimeType: ipfsResult.mimeType,
             fileSize: BigInt(ipfsResult.fileSize),
             visibility: VISIBILITY_TO_ENUM[visibility],
+            deliveryMode: DELIVERY_MODE_TO_ENUM[deliveryMode],
             price: priceWei,
             encrypted: ipfsResult.encrypted,
           },
@@ -324,6 +328,54 @@ export function ShareForm() {
           />
         </label>
       )}
+
+      {/* Delivery Mode (Download vs Compute-to-Data) */}
+      <div>
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Delivery Mode
+        </span>
+        <div className="mt-2 grid gap-3 sm:grid-cols-3">
+          {(
+            [
+              {
+                id: "downloadable",
+                title: "Downloadable",
+                desc: "Authorized wallets can download the verified raw file.",
+              },
+              {
+                id: "compute_only",
+                title: "Compute-Only",
+                desc: "No raw download! Buyers run scripts on the data & get only verified results.",
+              },
+              {
+                id: "both",
+                title: "Download + Compute",
+                desc: "Buyers can either download raw data or run distributed compute scripts.",
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setDeliveryMode(opt.id);
+                if (opt.id === "compute_only") {
+                  setEncrypt(true);
+                  setUploaded(null);
+                }
+              }}
+              className={`rounded-xl border p-3.5 text-left transition ${
+                deliveryMode === opt.id
+                  ? "border-cyan-500 bg-cyan-500/10 ring-1 ring-cyan-500"
+                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
+              }`}
+            >
+              <div className="text-sm font-semibold">{opt.title}</div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{opt.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Encryption Toggle */}
       <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">

@@ -233,6 +233,16 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
                 <span className="rounded-full bg-indigo-500/10 px-3 py-0.5 text-xs font-semibold capitalize text-indigo-700 dark:text-indigo-300">
                   {asset.visibility}
                 </span>
+                {asset.deliveryMode === "compute_only" && (
+                  <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300">
+                    Compute-Only (No Raw Download)
+                  </span>
+                )}
+                {asset.deliveryMode === "both" && (
+                  <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                    Download + Compute
+                  </span>
+                )}
                 {asset.encrypted && (
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                     AES-256-GCM Encrypted
@@ -550,18 +560,40 @@ export function AssetDetailView({ assetId }: { assetId: number }) {
 
             <div className="mt-5 space-y-2.5">
               {hasAccess ? (
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={downloading}
-                  className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {downloading
-                    ? "Verifying SHA-256 & streaming…"
-                    : asset.encrypted
-                    ? "Decrypt & Download Verified File"
-                    : "Download Verified File"}
-                </button>
+                <>
+                  {(asset.deliveryMode !== "compute_only" || isOwner) && (
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      disabled={downloading}
+                      className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+                    >
+                      {downloading
+                        ? "Verifying SHA-256 & streaming…"
+                        : asset.encrypted
+                        ? "Decrypt & Download Verified File"
+                        : "Download Verified File"}
+                    </button>
+                  )}
+
+                  {(asset.deliveryMode === "compute_only" ||
+                    asset.deliveryMode === "both" ||
+                    isOwner) && (
+                    <Link
+                      href={`/vault?tab=compute&assetId=${asset.id}`}
+                      className="block w-full rounded-xl bg-cyan-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-cyan-500"
+                    >
+                      Run Script in Compute Studio →
+                    </Link>
+                  )}
+
+                  {asset.deliveryMode === "compute_only" && !isOwner && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Raw download is disabled by the dataset owner. Execute your Python scripts or
+                      models in Compute Studio and receive only verified outputs.
+                    </p>
+                  )}
+                </>
               ) : asset.visibility === "paid" && asset.active ? (
                 <button
                   type="button"

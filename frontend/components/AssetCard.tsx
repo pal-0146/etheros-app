@@ -26,6 +26,16 @@ export function AssetCard({ asset }: { asset: AssetDto }) {
             >
               {asset.visibility}
             </span>
+            {asset.deliveryMode === "compute_only" && (
+              <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-medium text-cyan-700 dark:text-cyan-300">
+                Compute-Only
+              </span>
+            )}
+            {asset.deliveryMode === "both" && (
+              <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+                Compute + DL
+              </span>
+            )}
             {asset.encrypted && (
               <span className="rounded-full border border-slate-300/70 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                 AES-256-GCM

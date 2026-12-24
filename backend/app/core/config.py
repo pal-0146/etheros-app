@@ -85,6 +85,16 @@ class Settings(BaseSettings):
     indexer_confirmations: int = 0
     indexer_start_block: int | None = None
 
+    # --- Compute-to-Data (Distributed Workers) -----------------------------
+    compute_provider: Literal["local_pool", "docker", "bacalhau", "modal"] = "local_pool"
+    compute_workers: int = 3
+    compute_timeout_seconds: int = 30
+    compute_max_output_mb: int = 2
+    compute_docker_image: str = "python:3.12-slim"
+    compute_memory_mb: int = 512
+    compute_remote_url: str = ""
+    compute_remote_token: str = ""
+
     @field_validator("cors_origins", "siwe_domains", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:

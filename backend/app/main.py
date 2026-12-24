@@ -11,11 +11,12 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api.routes import activity, assets, auth, health, ipfs, vault
+from app.api.routes import activity, assets, auth, compute, health, ipfs, vault
 from app.contracts import resolve_deployment
 from app.core.config import IS_SERVERLESS, RUNTIME_DIR, Settings, get_settings
 from app.db.session import Database
 from app.services.chain import ChainClient, Web3ChainClient
+from app.services.compute import build_compute_driver
 from app.services.crypto import resolve_master_key
 from app.services.indexer import Indexer
 from app.services.ipfs import IPFSStorage, build_ipfs_storage
@@ -89,6 +90,7 @@ def create_app(
             app.state.settings = cfg
             app.state.db = db
             app.state.ipfs = ipfs_storage
+            app.state.compute = build_compute_driver(cfg)
             app.state.master_key = master_key
             app.state.chain = chain
             app.state.indexer = indexer
@@ -162,6 +164,7 @@ def create_app(
     application.include_router(assets.router, prefix="/api")
     application.include_router(vault.router, prefix="/api")
     application.include_router(activity.router, prefix="/api")
+    application.include_router(compute.router, prefix="/api")
 
     return application
 

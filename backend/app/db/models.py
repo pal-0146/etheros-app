@@ -82,6 +82,7 @@ class Asset(Base):
     mime_type: Mapped[str] = mapped_column(String(100), default="")
     file_size: Mapped[int] = mapped_column(BigInteger)
     visibility: Mapped[str] = mapped_column(String(16), index=True)
+    delivery_mode: Mapped[str] = mapped_column(String(20), default="downloadable", index=True)
     price_wei: Mapped[str] = mapped_column(String(78), default="0")
     encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
@@ -132,3 +133,51 @@ class IndexerState(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     last_block: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ComputeScript(Base):
+    """Reusable Python script / model saved in a user's portfolio for Compute-to-Data."""
+
+    __tablename__ = "compute_scripts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner: Mapped[str] = mapped_column(String(42), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(24), default="python")
+    filename: Mapped[str] = mapped_column(String(255), default="script.py")
+    cid: Mapped[str] = mapped_column(String(128), index=True)
+    content_hash: Mapped[str] = mapped_column(String(66))
+    code_preview: Mapped[str] = mapped_column(Text, default="")
+    file_size: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ComputeJob(Base):
+    """Distributed Compute-to-Data execution run and Gatekeeper audit record."""
+
+    __tablename__ = "compute_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    script_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("compute_scripts.id", ondelete="CASCADE"), index=True
+    )
+    runner: Mapped[str] = mapped_column(String(42), index=True)
+    provider: Mapped[str] = mapped_column(String(24))
+    worker_node: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stdout: Mapped[str] = mapped_column(Text, default="")
+    stderr: Mapped[str] = mapped_column(Text, default="")
+    gatekeeper_passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    gatekeeper_detail: Mapped[str] = mapped_column(Text, default="")
+    result_cid: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    result_hash: Mapped[str | None] = mapped_column(String(66), nullable=True)
+    result_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    result_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    result_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

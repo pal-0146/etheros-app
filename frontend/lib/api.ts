@@ -1,4 +1,4 @@
-import type { VisibilityName } from "@/lib/contract";
+import type { DeliveryModeName, VisibilityName } from "@/lib/contract";
 
 export function getApiBase(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -26,6 +26,7 @@ export interface AssetDto {
   mimeType: string;
   fileSize: number;
   visibility: VisibilityName;
+  deliveryMode: DeliveryModeName;
   priceWei: string;
   encrypted: boolean;
   active: boolean;
@@ -123,6 +124,53 @@ export interface HealthDto {
     indexedBlock: number | null;
     indexerError: string | null;
   };
+}
+
+export interface ComputeInfoDto {
+  ok: boolean;
+  provider: string;
+  nodes: string[];
+  timeoutSeconds: number;
+  maxOutputMb: number;
+}
+
+export interface ScriptDto {
+  id: number;
+  owner: string;
+  name: string;
+  description: string;
+  language: string;
+  filename: string;
+  cid: string;
+  contentHash: string;
+  codePreview: string;
+  fileSize: number;
+  createdAt: string;
+}
+
+export interface JobDto {
+  id: number;
+  assetId: number;
+  assetTitle: string | null;
+  scriptId: number;
+  scriptName: string | null;
+  runner: string;
+  provider: string;
+  workerNode: string;
+  status: string;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  gatekeeperPassed: boolean;
+  gatekeeperDetail: string;
+  resultCid: string | null;
+  resultHash: string | null;
+  resultFilename: string | null;
+  resultMime: string | null;
+  resultSize: number | null;
+  durationMs: number;
+  createdAt: string;
+  completedAt: string | null;
 }
 
 export class ApiError extends Error {
@@ -331,5 +379,76 @@ export const api = {
     if (params.limit) sp.set("limit", String(params.limit));
     const qs = sp.toString();
     return request<ActivityDto[]>(`/api/activity${qs ? `?${qs}` : ""}`);
+  },
+
+  // --- Compute-to-Data ---
+  computeInfo: () => request<ComputeInfoDto>("/api/compute/info"),
+
+  listScripts: (token: string) => request<ScriptDto[]>("/api/compute/scripts", {}, token),
+
+  createScript: (
+    payload: { name: string; description: string; filename: string; code: string },
+    token: string
+  ) =>
+    request<ScriptDto>(
+      "/api/compute/scripts",
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    ),
+
+  uploadScriptFile: (file: File, name: string, description: string, token: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("name", name);
+    form.append("description", description);
+    return request<ScriptDto>("/api/compute/scripts/upload", { method: "POST", body: form }, token);
+  },
+
+  deleteScript: async (scriptId: number, token: string): Promise<void> => {
+    const res = await fetch(`${getApiBase()}/api/compute/scripts/${scriptId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new ApiError(res.status, `Failed to delete script (HTTP ${res.status})`);
+  },
+
+  runComputeJob: (assetId: number, scriptId: number, token: string) =>
+    request<JobDto>(
+      "/api/compute/jobs",
+      { method: "POST", body: JSON.stringify({ assetId, scriptId }) },
+      token
+    ),
+
+  listComputeJobs: (token: string, params: { assetId?: number; scriptId?: number } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.assetId !== undefined) sp.set("asset_id", String(params.assetId));
+    if (params.scriptId !== undefined) sp.set("script_id", String(params.scriptId));
+    const qs = sp.toString();
+    return request<JobDto[]>(`/api/compute/jobs${qs ? `?${qs}` : ""}`, {}, token);
+  },
+
+  async downloadJobResult(jobId: number, fallbackFilename: string, token: string): Promise<void> {
+    const res = await fetch(`${getApiBase()}/api/compute/jobs/${jobId}/result`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      let detail = `Download failed (HTTP ${res.status})`;
+      try {
+        const err = await res.json();
+        if (typeof err.detail === "string") detail = err.detail;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, detail);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fallbackFilename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   },
 };

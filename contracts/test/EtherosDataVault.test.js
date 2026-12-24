@@ -3,6 +3,7 @@ const { ethers } = require("hardhat");
 const { loadFixture } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 
 const Visibility = { Public: 0, Paid: 1, Private: 2 };
+const DeliveryMode = { Downloadable: 0, ComputeOnly: 1, Both: 2 };
 const AccessKind = { None: 0, Granted: 1, Purchased: 2 };
 const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 const HASH = ethers.sha256(ethers.toUtf8Bytes("hello etheros"));
@@ -18,6 +19,7 @@ function params(overrides = {}) {
     mimeType: "text/csv",
     fileSize: 1024,
     visibility: Visibility.Public,
+    deliveryMode: DeliveryMode.Downloadable,
     price: 0,
     encrypted: false,
     ...overrides,
@@ -49,7 +51,7 @@ describe("EtherosDataVault", function () {
       expect(await vault.owner()).to.equal(admin.address);
       expect(await vault.feeRecipient()).to.equal(treasury.address);
       expect(await vault.platformFeeBps()).to.equal(FEE_BPS);
-      expect(await vault.VERSION()).to.equal("1.0.0");
+      expect(await vault.VERSION()).to.equal("2.0.0");
       expect(await vault.totalAssets()).to.equal(0);
     });
 
@@ -72,7 +74,7 @@ describe("EtherosDataVault", function () {
       const { vault, alice } = await loadFixture(deployFixture);
       await expect(vault.connect(alice).publishAsset(params()))
         .to.emit(vault, "AssetPublished")
-        .withArgs(1, alice.address, CID, HASH, Visibility.Public, 0, false);
+        .withArgs(1, alice.address, CID, HASH, Visibility.Public, DeliveryMode.Downloadable, 0, false);
 
       const a = await vault.getAsset(1);
       expect(a.id).to.equal(1);
@@ -393,6 +395,36 @@ describe("EtherosDataVault", function () {
         "OwnableUnauthorizedAccount"
       );
       await expect(vault.connect(bob).pause()).to.be.revertedWithCustomError(vault, "OwnableUnauthorizedAccount");
+    });
+  });
+
+  describe("compute-to-data", function () {
+    it("allows authorized buyers to record compute job receipts on ComputeOnly assets", async function () {
+      const { vault, alice, bob } = await loadFixture(deployFixture);
+      await vault.connect(alice).publishAsset(
+        params({
+          visibility: Visibility.Paid,
+          deliveryMode: DeliveryMode.ComputeOnly,
+          price: PRICE,
+          encrypted: true,
+        })
+      );
+
+      const scriptCid = CID;
+      const resultCid = CID;
+      const resultHash = ethers.sha256(ethers.toUtf8Bytes('{"mean": 42.5}'));
+
+      // Unauthorized Bob cannot record compute job
+      await expect(
+        vault.connect(bob).recordComputeJob(1, scriptCid, resultCid, resultHash)
+      ).to.be.revertedWithCustomError(vault, "AccessDenied");
+
+      // After purchasing, Bob can record a verifiable compute receipt
+      await vault.connect(bob).purchaseAccess(1, { value: PRICE });
+      await expect(vault.connect(bob).recordComputeJob(1, scriptCid, resultCid, resultHash))
+        .to.emit(vault, "ComputeJobRecorded")
+        .withArgs(1, 1, bob.address, scriptCid, resultCid, resultHash);
+      expect(await vault.totalComputeJobs()).to.equal(1);
     });
   });
 });

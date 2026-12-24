@@ -43,6 +43,7 @@ async def upsert_asset(session: AsyncSession, chain_asset: ChainAsset) -> Asset:
     asset.mime_type = chain_asset.mime_type
     asset.file_size = chain_asset.file_size
     asset.visibility = chain_asset.visibility
+    asset.delivery_mode = chain_asset.delivery_mode
     asset.price_wei = str(chain_asset.price_wei)
     asset.encrypted = chain_asset.encrypted
     asset.active = chain_asset.active

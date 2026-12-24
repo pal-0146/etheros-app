@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
 import { AssetCard } from "@/components/AssetCard";
+import { ComputeStudio } from "@/components/ComputeStudio";
 import { WalletSetupStepper } from "@/components/WalletOnboarding";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -19,10 +21,18 @@ export function VaultView() {
   const { writeContractAsync } = useWriteContract();
   const { token } = useAuth();
 
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") === "compute" ? "compute" : "owned";
+  const initialAssetId = Number(searchParams.get("assetId") || 0) || undefined;
+
   const vaultAddress = getVaultAddress(chainId);
-  const [tab, setTab] = useState<"owned" | "purchased" | "shared">("owned");
+  const [tab, setTab] = useState<"owned" | "purchased" | "shared" | "compute">(initialTab);
   const [withdrawing, setWithdrawing] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "compute") setTab("compute");
+  }, [searchParams]);
 
   const vaultQuery = useQuery({
     queryKey: ["vault", address, token],
@@ -30,6 +40,19 @@ export function VaultView() {
     enabled: Boolean(address),
     refetchInterval: 10_000,
   });
+
+  const vaultData = vaultQuery.data;
+  const allPortfolioDatasets = useMemo(() => {
+    const map = new Map<number, NonNullable<typeof vaultData>["owned"][number]>();
+    for (const list of [
+      vaultData?.purchased ?? [],
+      vaultData?.shared ?? [],
+      vaultData?.owned ?? [],
+    ]) {
+      for (const item of list) map.set(item.id, item);
+    }
+    return Array.from(map.values());
+  }, [vaultData]);
 
   if (!isConnected || !address) {
     return (
@@ -111,12 +134,13 @@ export function VaultView() {
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {(
             [
               { id: "owned", label: `Published (${vaultQuery.data?.owned.length ?? 0})` },
               { id: "purchased", label: `Purchased (${vaultQuery.data?.purchased.length ?? 0})` },
               { id: "shared", label: `Shared With Me (${vaultQuery.data?.shared.length ?? 0})` },
+              { id: "compute", label: "Compute Studio" },
             ] as const
           ).map((t) => (
             <button
@@ -125,7 +149,9 @@ export function VaultView() {
               onClick={() => setTab(t.id)}
               className={`rounded-xl px-3.5 py-1.5 text-sm font-medium transition ${
                 tab === t.id
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950"
+                  ? t.id === "compute"
+                    ? "bg-cyan-600 text-white"
+                    : "bg-slate-900 text-white dark:bg-white dark:text-slate-950"
                   : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
               }`}
             >
@@ -142,7 +168,9 @@ export function VaultView() {
         </Link>
       </div>
 
-      {items.length === 0 ? (
+      {tab === "compute" ? (
+        <ComputeStudio datasets={allPortfolioDatasets} initialAssetId={initialAssetId} />
+      ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40">
           No assets in this tab yet.
         </div>

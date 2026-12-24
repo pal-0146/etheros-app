@@ -24,6 +24,22 @@ export const etherosDataVaultAbi = [
   {
     "inputs": [
       {
+        "internalType": "uint256",
+        "name": "id",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
+    "name": "AccessDenied",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "account",
         "type": "address"
@@ -57,6 +73,17 @@ export const etherosDataVaultAbi = [
       }
     ],
     "name": "AssetNotFound",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "id",
+        "type": "uint256"
+      }
+    ],
+    "name": "ComputeNotAllowed",
     "type": "error"
   },
   {
@@ -364,6 +391,12 @@ export const etherosDataVaultAbi = [
       },
       {
         "indexed": false,
+        "internalType": "enum EtherosDataVault.DeliveryMode",
+        "name": "deliveryMode",
+        "type": "uint8"
+      },
+      {
+        "indexed": false,
         "internalType": "uint256",
         "name": "price",
         "type": "uint256"
@@ -426,6 +459,49 @@ export const etherosDataVaultAbi = [
       }
     ],
     "name": "AssetUpdated",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint256",
+        "name": "assetId",
+        "type": "uint256"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "runner",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "scriptCid",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "resultCid",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "resultHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "ComputeJobRecorded",
     "type": "event"
   },
   {
@@ -717,6 +793,11 @@ export const etherosDataVaultAbi = [
             "type": "uint8"
           },
           {
+            "internalType": "enum EtherosDataVault.DeliveryMode",
+            "name": "deliveryMode",
+            "type": "uint8"
+          },
+          {
             "internalType": "uint256",
             "name": "price",
             "type": "uint256"
@@ -834,6 +915,11 @@ export const etherosDataVaultAbi = [
           {
             "internalType": "enum EtherosDataVault.Visibility",
             "name": "visibility",
+            "type": "uint8"
+          },
+          {
+            "internalType": "enum EtherosDataVault.DeliveryMode",
+            "name": "deliveryMode",
             "type": "uint8"
           },
           {
@@ -1046,6 +1132,11 @@ export const etherosDataVaultAbi = [
             "type": "uint8"
           },
           {
+            "internalType": "enum EtherosDataVault.DeliveryMode",
+            "name": "deliveryMode",
+            "type": "uint8"
+          },
+          {
             "internalType": "uint256",
             "name": "price",
             "type": "uint256"
@@ -1083,6 +1174,40 @@ export const etherosDataVaultAbi = [
     "name": "purchaseAccess",
     "outputs": [],
     "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "assetId",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "scriptCid",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "resultCid",
+        "type": "string"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "resultHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "recordComputeJob",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "jobId",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {
@@ -1157,6 +1282,19 @@ export const etherosDataVaultAbi = [
   {
     "inputs": [],
     "name": "totalAssets",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "totalComputeJobs",
     "outputs": [
       {
         "internalType": "uint256",

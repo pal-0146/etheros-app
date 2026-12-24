@@ -17,7 +17,7 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
     // Constants
     // ---------------------------------------------------------------------
 
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "2.0.0";
     uint16 public constant MAX_FEE_BPS = 1_000; // 10%
     uint256 public constant MAX_BATCH = 100;
     uint256 public constant MAX_PAGE = 100;
@@ -42,6 +42,12 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
         Purchased
     }
 
+    enum DeliveryMode {
+        Downloadable,
+        ComputeOnly,
+        Both
+    }
+
     struct Asset {
         uint256 id;
         address owner;
@@ -52,6 +58,7 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
         string mimeType;
         uint256 fileSize;
         Visibility visibility;
+        DeliveryMode deliveryMode;
         uint256 price;
         bool encrypted;
         bool active;
@@ -68,6 +75,7 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
         string mimeType;
         uint256 fileSize;
         Visibility visibility;
+        DeliveryMode deliveryMode;
         uint256 price;
         bool encrypted;
     }
@@ -77,6 +85,7 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
     // ---------------------------------------------------------------------
 
     uint256 public totalAssets;
+    uint256 public totalComputeJobs;
     uint16 public platformFeeBps;
     address public feeRecipient;
 
@@ -95,8 +104,17 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
         string cid,
         bytes32 contentHash,
         Visibility visibility,
+        DeliveryMode deliveryMode,
         uint256 price,
         bool encrypted
+    );
+    event ComputeJobRecorded(
+        uint256 indexed jobId,
+        uint256 indexed assetId,
+        address indexed runner,
+        string scriptCid,
+        string resultCid,
+        bytes32 resultHash
     );
     event AssetUpdated(uint256 indexed id, string title, string description, uint256 price);
     event AssetStatusChanged(uint256 indexed id, bool active);
@@ -139,6 +157,8 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
     error NothingToWithdraw();
     error TransferFailed();
     error StatusUnchanged();
+    error AccessDenied(uint256 id, address caller);
+    error ComputeNotAllowed(uint256 id);
 
     // ---------------------------------------------------------------------
     // Constructor
@@ -218,6 +238,7 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
         a.mimeType = p.mimeType;
         a.fileSize = p.fileSize;
         a.visibility = p.visibility;
+        a.deliveryMode = p.deliveryMode;
         a.price = p.price;
         a.encrypted = p.encrypted;
         a.active = true;
@@ -226,7 +247,39 @@ contract EtherosDataVault is Ownable, Pausable, ReentrancyGuard {
 
         _ownerAssets[msg.sender].push(id);
 
-        emit AssetPublished(id, msg.sender, p.cid, p.contentHash, p.visibility, p.price, p.encrypted);
+        emit AssetPublished(
+            id,
+            msg.sender,
+            p.cid,
+            p.contentHash,
+            p.visibility,
+            p.deliveryMode,
+            p.price,
+            p.encrypted
+        );
+    }
+
+    /// @notice Anchor a verifiable Compute-to-Data job receipt on-chain for an authorized runner.
+    function recordComputeJob(
+        uint256 assetId,
+        string calldata scriptCid,
+        string calldata resultCid,
+        bytes32 resultHash
+    ) external whenNotPaused returns (uint256 jobId) {
+        Asset storage a = _requireAsset(assetId);
+        if (!hasAccess(assetId, msg.sender)) revert AccessDenied(assetId, msg.sender);
+        if (a.deliveryMode == DeliveryMode.Downloadable && msg.sender != a.owner) {
+            revert ComputeNotAllowed(assetId);
+        }
+        uint256 sLen = bytes(scriptCid).length;
+        uint256 rLen = bytes(resultCid).length;
+        if (sLen == 0 || sLen > MAX_CID_LENGTH || rLen == 0 || rLen > MAX_CID_LENGTH) {
+            revert InvalidCid();
+        }
+        if (resultHash == bytes32(0)) revert InvalidContentHash();
+
+        jobId = ++totalComputeJobs;
+        emit ComputeJobRecorded(jobId, assetId, msg.sender, scriptCid, resultCid, resultHash);
     }
 
     /// @notice Update an asset's title, description and price (price rules follow visibility).

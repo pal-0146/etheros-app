@@ -15,6 +15,7 @@ from app.contracts import load_vault_abi
 logger = logging.getLogger("etheros.chain")
 
 VISIBILITY = {0: "public", 1: "paid", 2: "private"}
+DELIVERY_MODE = {0: "downloadable", 1: "compute_only", 2: "both"}
 ACCESS_KIND = {0: "none", 1: "granted", 2: "purchased"}
 
 
@@ -35,6 +36,7 @@ class ChainAsset:
     created_at: int
     updated_at: int
     access_count: int
+    delivery_mode: str = "downloadable"
 
 
 @dataclass
@@ -73,23 +75,45 @@ def _hex(value: Any) -> str:
 
 
 def asset_from_tuple(raw: Any) -> ChainAsset:
-    (
-        asset_id,
-        owner,
-        cid,
-        content_hash,
-        title,
-        description,
-        mime_type,
-        file_size,
-        visibility,
-        price,
-        encrypted,
-        active,
-        created_at,
-        updated_at,
-        access_count,
-    ) = raw
+    if len(raw) >= 16:
+        (
+            asset_id,
+            owner,
+            cid,
+            content_hash,
+            title,
+            description,
+            mime_type,
+            file_size,
+            visibility,
+            delivery_mode,
+            price,
+            encrypted,
+            active,
+            created_at,
+            updated_at,
+            access_count,
+        ) = raw[:16]
+        mode_str = DELIVERY_MODE.get(int(delivery_mode), "downloadable")
+    else:
+        (
+            asset_id,
+            owner,
+            cid,
+            content_hash,
+            title,
+            description,
+            mime_type,
+            file_size,
+            visibility,
+            price,
+            encrypted,
+            active,
+            created_at,
+            updated_at,
+            access_count,
+        ) = raw
+        mode_str = "downloadable"
     return ChainAsset(
         id=int(asset_id),
         owner=to_checksum_address(owner),
@@ -100,6 +124,7 @@ def asset_from_tuple(raw: Any) -> ChainAsset:
         mime_type=mime_type,
         file_size=int(file_size),
         visibility=VISIBILITY[int(visibility)],
+        delivery_mode=mode_str,
         price_wei=int(price),
         encrypted=bool(encrypted),
         active=bool(active),

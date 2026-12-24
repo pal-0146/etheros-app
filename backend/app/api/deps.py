@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.security import TokenError, decode_access_token
 from app.services.chain import ChainClient
+from app.services.compute import ComputeDriver
 from app.services.indexer import Indexer
 from app.services.ipfs import IPFSStorage
 
@@ -29,6 +30,10 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 def get_ipfs(request: Request) -> IPFSStorage:
     return request.app.state.ipfs
+
+
+def get_compute(request: Request) -> ComputeDriver:
+    return request.app.state.compute
 
 
 def get_master_key(request: Request) -> bytes:
@@ -80,6 +85,7 @@ def get_current_address(address: Annotated[str | None, Depends(get_optional_addr
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 IPFSDep = Annotated[IPFSStorage, Depends(get_ipfs)]
+ComputeDep = Annotated[ComputeDriver, Depends(get_compute)]
 ChainDep = Annotated[ChainClient, Depends(get_chain)]
 OptionalChainDep = Annotated[ChainClient | None, Depends(get_optional_chain)]
 IndexerDep = Annotated[Indexer | None, Depends(get_indexer)]
