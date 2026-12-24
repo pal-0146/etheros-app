@@ -1,12 +1,12 @@
 {
   "11155111": {
     "network": "sepolia",
-    "address": "0xEBDC961c52C016B1E871709f2153d8fe8f7a59BA",
-    "blockNumber": 12390851,
+    "address": "0x775E3582ea4050A90A090464f296900Ec01e27C9",
+    "blockNumber": 12403846,
     "deployer": "0x2389dB3F4a250aE1E809ecB0Ac9F1432B19385c0",
-    "txHash": "0xebb49b104833582f53b913cad1e0e207bb711f24ed066c7eb720ed820a3db86f",
+    "txHash": "0x71c0756ac4dfb60018727b6720e52a7d4f367e8dcfb7d459950c22174f02258f",
     "contract": "EtherosDataVault",
     "version": "1.0.0",
-    "deployedAt": "2026-12-22T16:39:13.468Z"
+    "deployedAt": "2026-12-24T15:40:50.106Z"
   }
 }

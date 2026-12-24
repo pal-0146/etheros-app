@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -69,6 +69,22 @@ class Database:
     async def create_all(self) -> None:
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            if self.is_sqlite:
+                rows = (await conn.execute(text("PRAGMA table_info(assets)"))).fetchall()
+                if "delivery_mode" not in {row[1] for row in rows}:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE assets ADD COLUMN delivery_mode "
+                            "VARCHAR(20) NOT NULL DEFAULT 'downloadable'"
+                        )
+                    )
+            else:
+                await conn.execute(
+                    text(
+                        "ALTER TABLE assets ADD COLUMN IF NOT EXISTS "
+                        "delivery_mode VARCHAR(20) NOT NULL DEFAULT 'downloadable'"
+                    )
+                )
 
     async def drop_all(self) -> None:
         async with self.engine.begin() as conn:
